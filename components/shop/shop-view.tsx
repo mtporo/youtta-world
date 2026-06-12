@@ -7,7 +7,7 @@ import { Reveal } from '@/components/reveal'
 import { ProductCard } from '@/components/product/product-card'
 import { QuickView } from '@/components/product/quick-view'
 import {
-  products,
+  products as hardcodedProducts,
   allCategories,
   type Product,
   type Category,
@@ -22,6 +22,29 @@ const sortOptions: { key: SortKey; label: string }[] = [
   { key: 'price-desc', label: 'Price: High to Low' },
 ]
 
+function normalizeSanityProduct(p: any): Product {
+  return {
+    slug: p.slug,
+    name: p.name,
+    price: p.price,
+    salePrice: p.salePrice,
+    category: p.category,
+    collections: [p.category],
+    description: p.description || '',
+    details: [],
+    materials: p.materials || '',
+    care: '',
+    sizes: p.sizes || [],
+    colors: (p.colors || []).map((c: string) => ({ name: c, hex: '#000000' })),
+    images: p.images || [],
+    rating: 4.8,
+    reviewCount: 0,
+    bestseller: p.isBestseller,
+    isNew: p.isNew,
+    createdAt: 0,
+  }
+}
+
 export function ShopView() {
   const searchParams = useSearchParams()
   const initial = searchParams.get('collection') as Category | null
@@ -30,6 +53,25 @@ export function ShopView() {
   const [sort, setSort] = useState<SortKey>('featured')
   const [sortOpen, setSortOpen] = useState(false)
   const [quick, setQuick] = useState<Product | null>(null)
+  const [products, setProducts] = useState<Product[]>(hardcodedProducts)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function loadProducts() {
+      try {
+        const res = await fetch('/api/products')
+        const data = await res.json()
+        if (data && data.length > 0) {
+          setProducts(data.map(normalizeSanityProduct))
+        }
+      } catch {
+        // fallback to hardcoded
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadProducts()
+  }, [])
 
   useEffect(() => {
     if (initial && allCategories.includes(initial)) {
@@ -43,7 +85,7 @@ export function ShopView() {
     let list =
       active === 'All'
         ? [...products]
-        : products.filter((p) => p.collections.includes(active))
+        : products.filter((p) => p.collections.includes(active) || p.category === active)
 
     switch (sort) {
       case 'newest':
@@ -59,7 +101,7 @@ export function ShopView() {
         list.sort((a, b) => Number(b.bestseller ?? 0) - Number(a.bestseller ?? 0))
     }
     return list
-  }, [active, sort])
+  }, [active, sort, products])
 
   return (
     <div className="px-5 pb-24 pt-28 md:px-10 md:pt-36">
@@ -140,7 +182,13 @@ export function ShopView() {
         </div>
 
         {/* Grid */}
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 md:gap-x-6 lg:grid-cols-4">
+            {[...Array(8)].map((_, i) => (
+              <div key={i} className="aspect-[3/4] animate-pulse bg-muted" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
           <p className="py-24 text-center text-sm text-muted-foreground">
             No pieces in this collection yet.
           </p>
